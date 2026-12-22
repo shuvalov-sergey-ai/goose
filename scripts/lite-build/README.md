@@ -30,6 +30,9 @@
 
 # Явно указать выходной файл и несколько драйверов
 .\build-goose.ps1 -Version v3.30.2 -Drivers postgres,mssql -OutFile .\goose.exe
+
+# Опционально сжать бинарник UPX (по умолчанию выключено; нужен upx в PATH)
+.\build-goose.ps1 -Upx
 ```
 
 Из корня репозитория:
@@ -40,6 +43,9 @@
 
 # Явно указать выходной файл и несколько драйверов
 .\scripts\lite-build\build-goose.ps1 -Version v3.30.2 -Drivers postgres,mssql -OutFile .\goose.exe
+
+# Опционально сжать бинарник UPX (по умолчанию выключено; нужен upx в PATH)
+.\scripts\lite-build\build-goose.ps1 -Upx
 ```
 
 ### Linux / macOS / WSL / Git Bash (кросс-компиляция в `.exe`)
@@ -52,6 +58,9 @@
 
 # Собрать linux/amd64 для CI/контейнера
 ./build-goose.sh --drivers postgres --os linux --arch amd64 --out ./goose
+
+# Опционально сжать бинарник UPX (по умолчанию выключено; нужен upx в PATH)
+./build-goose.sh --drivers postgres --os linux --arch amd64 --out ./goose --upx
 ```
 
 Из корня репозитория:
@@ -62,6 +71,9 @@
 
 # Собрать linux/amd64 для CI/контейнера
 ./scripts/lite-build/build-goose.sh --drivers postgres --os linux --arch amd64 --out ./goose
+
+# Опционально сжать бинарник UPX (по умолчанию выключено; нужен upx в PATH)
+./scripts/lite-build/build-goose.sh --drivers postgres --os linux --arch amd64 --out ./goose --upx
 ```
 
 ## Проверка (21.12.2026)
@@ -71,4 +83,8 @@
 - `DB_OWNER=test_owner ./goose -dir ./migrations validate` — прошёл (exit 0).
 - `sqlite3 :memory: status` → `sql: unknown driver "sqlite"` (лишние драйверы реально вырезаны).
 
-> **Почему без UPX:** `upx --best` сжал бы `.exe` ещё примерно вдвое, но упакованные UPX бинарники часто ловят ложные срабатывания Windows Defender / корпоративных антивирусов. Теги сборки + `-s -w -trimpath` дают −70% без рисков для AV.
+## Опциональное сжатие UPX
+
+По умолчанию UPX **выключен**. Флаги `-Upx` (PowerShell) и `--upx` (Bash) после успешного `go build` запускают `upx --best` для выходного бинарника. Для этого `upx` должен быть в `PATH`; иначе скрипт завершается с ошибкой ещё до сборки.
+
+> **Антивирусы:** упакованные UPX `.exe` часто ловят ложные срабатывания Windows Defender / корпоративных антивирусов. Включайте `-Upx` / `--upx` только если это приемлемо для вашей среды. Без UPX теги сборки + `-s -w -trimpath` дают −70% без рисков для AV.

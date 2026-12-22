@@ -9,6 +9,7 @@ DRIVERS="postgres"
 TARGET_OS="windows"
 TARGET_ARCH="amd64"
 OUT=""
+USE_UPX=0
 
 ALL_DRIVERS=(azuresql clickhouse libsql mssql mysql postgres sqlite3 vertica ydb)
 
@@ -24,10 +25,12 @@ Options:
   --os <GOOS>           target OS (default: ${TARGET_OS})
   --arch <GOARCH>       target arch (default: ${TARGET_ARCH})
   --out <path>          output binary path (default: ./goose-<drivers>-<os>-<arch>[.exe])
+  --upx                 compress the built binary with upx --best (requires upx in PATH; off by default)
   -h, --help            show this help
 
 Example:
   $(basename "$0") --version v3.30.2 --drivers postgres --os windows --arch amd64 --out ./goose.exe
+  $(basename "$0") --drivers postgres --os linux --arch amd64 --upx
 EOF
 }
 
@@ -98,7 +101,9 @@ func main() {
 	fmt.Print(info.Dir)
 }
 EOF
-  if ! dir="$(printf '%s' "$json" | (cd "$work" && go run decode_mod_dir.go))"; then
+  # Force host GOOS/GOARCH so a caller-set cross-compile environment cannot
+  # make `go run` emit a target binary (exec format error on the host).
+  if ! dir="$(printf '%s' "$json" | (cd "$work" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=0 go run decode_mod_dir.go))"; then
     rm -rf "$work"
     return 1
   fi
@@ -126,6 +131,43 @@ to_go_path() {
   fi
 }
 
+is_windows_upx() {
+  local upx_bin="$1"
+  case "$upx_bin" in
+    *.exe|*.EXE) return 0 ;;
+  esac
+  if command -v file >/dev/null 2>&1; then
+    case "$(file -b "$upx_bin" 2>/dev/null || true)" in
+      *PE32*|*MS\ Windows*|*Windows*) return 0 ;;
+    esac
+  fi
+  return 1
+}
+
+# Convert the output path for upx on Git Bash / MSYS2 / Cygwin, or when upx is a
+# Windows binary. Linux/macOS keep the POSIX path.
+to_upx_path() {
+  local path="$1"
+  local uname_s upx_bin
+  uname_s="$(uname -s 2>/dev/null || true)"
+  case "$uname_s" in
+    MINGW*|MSYS*|CYGWIN*)
+      if command -v cygpath >/dev/null 2>&1; then
+        cygpath -w "$path"
+        return
+      fi
+      ;;
+  esac
+  if command -v cygpath >/dev/null 2>&1 && command -v upx >/dev/null 2>&1; then
+    upx_bin="$(command -v upx)"
+    if is_windows_upx "$upx_bin"; then
+      cygpath -w "$path"
+      return
+    fi
+  fi
+  printf '%s' "$path"
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) need_arg "$@"; VERSION="$2"; shift 2 ;;
@@ -133,12 +175,16 @@ while [[ $# -gt 0 ]]; do
     --os)      need_arg "$@"; TARGET_OS="$2"; shift 2 ;;
     --arch)    need_arg "$@"; TARGET_ARCH="$2"; shift 2 ;;
     --out)     need_arg "$@"; OUT="$2"; shift 2 ;;
+    --upx)     USE_UPX=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
 command -v go >/dev/null 2>&1 || { echo "Error: 'go' is not in PATH" >&2; exit 1; }
+if [[ "$USE_UPX" -eq 1 ]]; then
+  command -v upx >/dev/null 2>&1 || { echo "Error: 'upx' is not in PATH. Install UPX or omit --upx." >&2; exit 1; }
+fi
 
 KEEP_DRIVERS=()
 IFS=',' read -r -a RAW_DRIVERS <<< "$DRIVERS"
@@ -246,6 +292,18 @@ echo "  output           : ${OUT}"
   )
   CGO_ENABLED=0 GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" go "${GO_BUILD_ARGS[@]}"
 )
+
+if [[ "$USE_UPX" -eq 1 ]]; then
+  BEFORE_BYTES=$(wc -c < "$OUT" | tr -d ' ')
+  BEFORE_MIB=$(awk -v b="$BEFORE_BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')
+  echo "Uncompressed: ${OUT} (${BEFORE_MIB} MiB / ${BEFORE_BYTES} bytes)"
+  echo "Compressing with upx --best..."
+  UPX_OUT="$(to_upx_path "$OUT")"
+  if ! upx --best "$UPX_OUT"; then
+    echo "Error: upx --best failed" >&2
+    exit 1
+  fi
+fi
 
 BYTES=$(wc -c < "$OUT" | tr -d ' ')
 MIB=$(awk -v b="$BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')

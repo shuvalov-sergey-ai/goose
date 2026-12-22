@@ -6,10 +6,15 @@
     (no git required), excludes unneeded DB drivers via build tags, strips debug symbols
     (-s -w -trimpath), and builds goose.exe.
     Selecting azuresql also includes mssql, because driver_azuresql.go requires !no_mssql.
+    Pass -Upx to compress the built binary with upx --best (requires upx in PATH; off by default).
+.PARAMETER Upx
+    Compress the built binary with upx --best. Requires upx in PATH. Off by default.
 .EXAMPLE
     .\build-goose.ps1
 .EXAMPLE
     .\build-goose.ps1 -Version v3.30.2 -Drivers postgres,mssql -OutFile .\goose.exe
+.EXAMPLE
+    .\build-goose.ps1 -Upx
 #>
 [CmdletBinding()]
 param(
@@ -17,7 +22,8 @@ param(
     [string[]]$Drivers = @("postgres"),
     [string]$GoOS = "windows",
     [string]$GoArch = "amd64",
-    [string]$OutFile = ""
+    [string]$OutFile = "",
+    [switch]$Upx
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +32,10 @@ $AllDrivers = @("azuresql", "clickhouse", "libsql", "mssql", "mysql", "postgres"
 
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
     throw "'go' is not found in PATH. Install Go from https://go.dev/dl/"
+}
+
+if ($Upx -and -not (Get-Command upx -ErrorAction SilentlyContinue)) {
+    throw "'upx' is not found in PATH. Install UPX (https://upx.github.io/) or omit -Upx."
 }
 
 $KeepDrivers = @(
@@ -118,5 +128,17 @@ finally {
 }
 
 $item = Get-Item $OutFile
+if ($Upx) {
+    $beforeBytes = $item.Length
+    $beforeMib = [Math]::Round($beforeBytes / 1MB, 2)
+    Write-Host "Uncompressed: $($item.FullName) ($beforeMib MiB / $beforeBytes bytes)"
+    Write-Host "Compressing with upx --best..."
+    & upx --best $OutFile
+    if ($LASTEXITCODE -ne 0) {
+        throw "upx --best failed with exit code $LASTEXITCODE"
+    }
+    $item = Get-Item $OutFile
+}
+
 $mib = [Math]::Round($item.Length / 1MB, 2)
 Write-Host "Done: $($item.FullName) ($mib MiB / $($item.Length) bytes)"
