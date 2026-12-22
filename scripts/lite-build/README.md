@@ -2,7 +2,7 @@
 
 Скрипты собирают облегчённый бинарник `goose` из исходников, оставляя только нужные драйверы баз данных.
 
-Собранные бинарники в репозиторий не коммитятся. После сборки они появляются в текущем каталоге, например `./goose.exe` или `./goose`.
+Собранные бинарники в репозиторий не коммитятся. По умолчанию скрипты создают в текущем каталоге файл `goose-<drivers>-<os>-<arch>` (для `windows` — с суффиксом `.exe`), например `./goose-postgres-windows-amd64.exe`. Имена `./goose.exe` или `./goose` получаются при передаче `--out` / `-OutFile`.
 
 ## Замер на `pressly/goose v3.30.2` (`windows/amd64`)
 
@@ -15,6 +15,14 @@
 Скрипты работают через `go mod download` (кэш модулей Go + проверка контрольных сумм через `sum.golang.org`), поэтому `git` не нужен. Передаётся allowlist **нужных** драйверов, а теги исключения (`no_*`) вычисляются автоматически из полного списка `v3.30.2`: `azuresql`, `clickhouse`, `libsql`, `mssql`, `mysql`, `postgres`, `sqlite3`, `vertica`, `ydb`.
 
 `azuresql` собирается только вместе с `mssql` (`driver_azuresql.go` требует `!no_mssql && !no_azuresql`). Если в `--drivers` / `-Drivers` указан `azuresql`, скрипты сами добавляют `mssql`, убирают дубликаты и используют итоговый список для тегов, сообщения о включённых драйверах и имени выходного файла по умолчанию.
+
+## Требования к билд-машине
+
+- **Go `1.26.0` или новее** в `PATH`. Минимальная версия совпадает с директивой `go` в `go.mod` у `pressly/goose v3.30.2`.
+- **Доступ к сети**: `proxy.golang.org` и `sum.golang.org` (или внутренний `GOPROXY`) для `go mod download`.
+- **Оболочка**: PowerShell 5.1+ / 7+ на Windows (`build-goose.ps1`) или `bash` и базовые утилиты на Linux / macOS / WSL / Git Bash / CI (`build-goose.sh`). Скрипт `build-goose.sh` использует `awk`, `basename`, `cat`, `dirname`, `mkdir`, `mktemp`, `rm`, `tr`, `uname` и `wc`, а также `go` (`go env`, `go mod download`, `go run` для разбора JSON-поля `Dir` и `go build`). В Git Bash / MSYS2 / Cygwin при наличии в `PATH` вызывается `cygpath` (преобразование путей); если `upx` — Windows-бинарник, дополнительно используется `file`, когда эта утилита доступна.
+- **`upx` в `PATH`** — только при использовании флага `-Upx` / `--upx`.
+- **Не требуется**: `git`, C-компилятор (`CGO_ENABLED=0`) и сама Windows: кросс-компиляция `windows/amd64` работает с Linux / macOS.
 
 ## Использование
 
