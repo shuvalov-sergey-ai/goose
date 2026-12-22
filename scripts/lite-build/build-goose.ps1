@@ -5,6 +5,7 @@
     Downloads github.com/pressly/goose/v3 at the specified version via Go module cache
     (no git required), excludes unneeded DB drivers via build tags, strips debug symbols
     (-s -w -trimpath), and builds goose.exe.
+    Selecting azuresql also includes mssql, because driver_azuresql.go requires !no_mssql.
 .EXAMPLE
     .\build-goose.ps1
 .EXAMPLE
@@ -27,14 +28,29 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
     throw "'go' is not found in PATH. Install Go from https://go.dev/dl/"
 }
 
-$KeepDrivers = $Drivers | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }
+$KeepDrivers = @(
+    $Drivers |
+        ForEach-Object { $_ -split "," } |
+        ForEach-Object { $_.Trim().ToLowerInvariant() } |
+        Where-Object { $_ } |
+        Select-Object -Unique
+)
+if ($KeepDrivers.Count -eq 0) {
+    throw "Specify at least one driver. Valid drivers: $($AllDrivers -join ', ')"
+}
 foreach ($d in $KeepDrivers) {
     if ($AllDrivers -notcontains $d) {
         throw "Unknown driver '$d'. Valid drivers: $($AllDrivers -join ', ')"
     }
 }
 
-$ExcludeTags = $AllDrivers | Where-Object { $KeepDrivers -notcontains $_ } | ForEach-Object { "no_$_" }
+# azuresql is compiled only when both !no_mssql and !no_azuresql are set.
+if (($KeepDrivers -contains "azuresql") -and ($KeepDrivers -notcontains "mssql")) {
+    $KeepDrivers += "mssql"
+}
+$KeepDrivers = @($AllDrivers | Where-Object { $KeepDrivers -contains $_ })
+
+$ExcludeTags = @($AllDrivers | Where-Object { $KeepDrivers -notcontains $_ } | ForEach-Object { "no_$_" })
 $TagsArg = $ExcludeTags -join " "
 
 if ([string]::IsNullOrWhiteSpace($OutFile)) {
