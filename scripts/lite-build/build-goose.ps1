@@ -79,7 +79,8 @@ if (-not $modDir -or -not (Test-Path $modDir)) {
 
 Write-Host "Building goose $Version for $GoOS/$GoArch"
 Write-Host "  included drivers : $($KeepDrivers -join ', ')"
-Write-Host "  build tags       : $TagsArg"
+$TagsDisplay = if ([string]::IsNullOrWhiteSpace($TagsArg)) { "<none>" } else { $TagsArg }
+Write-Host "  build tags       : $TagsDisplay"
 Write-Host "  output           : $OutFile"
 
 $prevCgo = $env:CGO_ENABLED
@@ -94,8 +95,12 @@ try {
 
     $argsList = @(
         "build",
-        "-trimpath",
-        "-tags", $TagsArg,
+        "-trimpath"
+    )
+    if (-not [string]::IsNullOrWhiteSpace($TagsArg)) {
+        $argsList += @("-tags", $TagsArg)
+    }
+    $argsList += @(
         "-ldflags", "-s -w -X main.version=$Version",
         "-o", $OutFile,
         "./cmd/goose"

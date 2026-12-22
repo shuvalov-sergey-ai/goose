@@ -235,12 +235,16 @@ echo "  output           : ${OUT}"
 
 (
   cd "$MOD_DIR"
-  CGO_ENABLED=0 GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" go build \
-    -trimpath \
-    -tags "$TAGS" \
-    -ldflags "-s -w -X main.version=${VERSION}" \
-    -o "$GO_OUT" \
+  GO_BUILD_ARGS=(build -trimpath)
+  if [[ -n "$TAGS" ]]; then
+    GO_BUILD_ARGS+=(-tags "$TAGS")
+  fi
+  GO_BUILD_ARGS+=(
+    -ldflags "-s -w -X main.version=${VERSION}"
+    -o "$GO_OUT"
     ./cmd/goose
+  )
+  CGO_ENABLED=0 GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" go "${GO_BUILD_ARGS[@]}"
 )
 
 BYTES=$(wc -c < "$OUT" | tr -d ' ')
